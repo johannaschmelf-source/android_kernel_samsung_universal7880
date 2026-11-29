@@ -8,7 +8,7 @@ concurrency:
   group: a5treble-gcc10
   cancel-in-progress: true
 env:
-  TAG: a5-treble-oc-gcc10-oc2054
+  TAG: a5-treble-oc-gcc10-oc2054b
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -47,7 +47,7 @@ jobs:
           p = 'drivers/soc/samsung/ect_oc.c'
           s = open(p).read()
           anchor = '\tif (!replace)\n\t\treturn;'
-          add = ('\tif (th && oc->thermal && unlocked)\n'
+          add = ('\tif (th && oc->thermal)\n'
                  '\t\tfor (f = 0; f < th->num_of_function; f++) {\n'
                  '\t\t\tstruct ect_ap_thermal_function *fn = &th->function_list[f];\n'
                  '\t\t\tif (strncmp(fn->function_name, "CPU", 3) || !fn->num_of_range)\n'
