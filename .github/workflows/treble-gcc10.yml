@@ -8,7 +8,7 @@ concurrency:
   group: a5treble-gcc10
   cancel-in-progress: true
 env:
-  TAG: a5-treble-oc-gcc10-v1
+  TAG: a5-treble-oc-gcc10-v2
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -95,7 +95,7 @@ jobs:
           export ARCH=arm64 SUBARCH=arm64 ANDROID_MAJOR_VERSION=r PLATFORM_VERSION=11 CROSS_COMPILE=$HOME/tc/bin/aarch64-none-linux-gnu-
           sed -i 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' scripts/dtc/dtc-lexer.lex.c_shipped || true
           make CCACHE= exynos7880-a5y17lte_eur_defconfig
-          make CCACHE= KCFLAGS="-Wno-error -mcpu=cortex-a53 -mtune=cortex-a53 -fno-tree-loop-vectorize -Wno-address-of-packed-member -Wno-stringop-overflow -Wno-misleading-indentation -fcommon" -j"$(nproc)" 2>&1 | tee $GITHUB_WORKSPACE/out/build.log | tail -80
+          make CCACHE= KCFLAGS="-Wno-error -mstrict-align -mcpu=cortex-a53 -mtune=cortex-a53 -fno-tree-loop-vectorize -Wno-address-of-packed-member -Wno-stringop-overflow -Wno-misleading-indentation -fcommon" -j"$(nproc)" 2>&1 | tee $GITHUB_WORKSPACE/out/build.log | tail -80
           test -f arch/arm64/boot/Image
           cp arch/arm64/boot/Image $GITHUB_WORKSPACE/out/Image
           cp arch/arm64/boot/dtb.img $GITHUB_WORKSPACE/out/dtb.img 2>/dev/null || true
