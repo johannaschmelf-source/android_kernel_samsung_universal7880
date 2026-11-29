@@ -8,7 +8,7 @@ concurrency:
   group: a5treble-gcc7
   cancel-in-progress: true
 env:
-  TAG: a5-treble-oc-gcc7-v1
+  TAG: a5-treble-oc-gcc8-v1
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -20,7 +20,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bc bison flex libssl-dev python2 device-tree-compiler cpio patchutils
       - name: Toolchain und Treble-Quelle
         run: |
-          curl -sL https://releases.linaro.org/components/toolchain/binaries/7.5-2019.12/aarch64-linux-gnu/gcc-linaro-7.5.0-2019.12-x86_64_aarch64-linux-gnu.tar.xz | tar -xJ -C $HOME && mv $HOME/gcc-linaro-7.5.0-2019.12-x86_64_aarch64-linux-gnu $HOME/tc && $HOME/tc/bin/aarch64-linux-gnu-gcc --version | head -1
+          curl -fsSL https://developer.arm.com/-/media/Files/downloads/gnu-a/8.3-2019.03/binrel/gcc-arm-8.3-2019.03-x86_64-aarch64-linux-gnu.tar.xz | tar -xJ -C $HOME && mv $HOME/gcc-arm-8.3-2019.03-x86_64-aarch64-linux-gnu $HOME/tc && $HOME/tc/bin/aarch64-linux-gnu-gcc --version | head -1
           git clone --depth 1 -b 11.0-treble https://github.com/Simon1511/android_kernel_samsung_universal7880 $HOME/k
       - name: OC-Patch uebertragen
         shell: bash
@@ -106,6 +106,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --target "$GITHUB_SHA" --title "A5 Treble OC $TAG" --notes "A5 Treble OC Kernel gebaut mit Linaro GCC 7.5 (cortex-a53)" || true
+          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --target "$GITHUB_SHA" --title "A5 Treble OC $TAG" --notes "A5 Treble OC Kernel gebaut mit ARM GCC 8.3 (cortex-a53)" || true
           sleep 5
           gh release upload $TAG out/* --clobber
