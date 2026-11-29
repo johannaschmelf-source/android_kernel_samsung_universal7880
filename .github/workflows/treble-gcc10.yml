@@ -8,7 +8,7 @@ concurrency:
   group: a5treble-gcc10
   cancel-in-progress: true
 env:
-  TAG: a5-treble-oc-gcc10-v2
+  TAG: a5-treble-oc-gcc10-oc2054
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -85,7 +85,7 @@ jobs:
           CONFIG_DEFAULT_TCP_CONG="westwood"
           EOF
           # v24-therm Werte
-          sed -i 's|^CONFIG_ECT_OC_CPU_UV_DELTA=.*|CONFIG_ECT_OC_CPU_UV_DELTA=25000|; s|^CONFIG_ECT_OC_GPU_TOP_EXTRA_UV=.*|CONFIG_ECT_OC_GPU_TOP_EXTRA_UV=50000|; s|^CONFIG_ECT_OC_THERMAL_SHIFT=.*|CONFIG_ECT_OC_THERMAL_SHIFT=20|' $D
+          sed -i 's|^CONFIG_ECT_OC_CPU_UV_DELTA=.*|CONFIG_ECT_OC_CPU_UV_DELTA=50000|; s|^CONFIG_ECT_OC_CPU_KHZ=.*|CONFIG_ECT_OC_CPU_KHZ=2054000|; s|^CONFIG_ECT_OC_GPU_KHZ=.*|CONFIG_ECT_OC_GPU_KHZ=1404000|; s|^CONFIG_ECT_OC_GPU_TOP_EXTRA_UV=.*|CONFIG_ECT_OC_GPU_TOP_EXTRA_UV=50000|; s|^CONFIG_ECT_OC_THERMAL_SHIFT=.*|CONFIG_ECT_OC_THERMAL_SHIFT=20|' $D
           grep -E 'ECT_OC|F2FS|LOCALVERSION' $D | tee $GITHUB_WORKSPACE/out/defconfig_oc.txt
       - name: Bauen
         shell: bash
