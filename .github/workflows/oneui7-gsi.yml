@@ -88,6 +88,10 @@ jobs:
           rm_glob "media/bootsamsung*"
           # Navigationsleiste aus, Hardware-Tasten
           grep -q '^qemu.hw.mainkeys' build.prop || echo 'qemu.hw.mainkeys=1' | sudo tee -a build.prop
+          # Debug: ADB ab Start ohne Freigabe (fuer Bootloop-Analyse)
+          sudo sed -i '/^ro.adb.secure=/d;/^persist.sys.usb.config=/d;/^ro.debuggable=/d' build.prop
+          printf 'ro.adb.secure=0\npersist.sys.usb.config=mtp,adb\nro.debuggable=1\npersist.service.adb.enable=1\npersist.service.debuggable=1\n' | sudo tee -a build.prop
+          grep -rn 'ro.adb.secure\|ro.debuggable' build.prop ../system_ext/etc/build.prop ../product/etc/build.prop 2>/dev/null | tee -a $W/out/info.txt
           cd $W
           cat out/removed.txt || true
           sudo du -sm m | tee -a out/info.txt
