@@ -21,7 +21,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bc bison flex libssl-dev python2 device-tree-compiler cpio patchutils unzip
       - name: Toolchain und Quelle
         run: |
-          curl -sL https://developer.arm.com/-/media/Files/downloads/gnu-a/10.3-2021.07/binrel/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu.tar.xz | tar -xJ -C $HOME && mv $HOME/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu $HOME/tc
+          git clone --depth 1 -b lineage-19.0 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 $HOME/tc
           git clone --depth 1 -b lineage-22.2 https://github.com/universal7880/android_kernel_samsung_universal78X0-3.18 $HOME/k
       - name: OC-Patch uebertragen
         shell: bash
@@ -130,10 +130,10 @@ jobs:
         run: |
           set -eo pipefail
           cd $HOME/k
-          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE=$HOME/tc/bin/aarch64-none-linux-gnu-
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE=$HOME/tc/bin/aarch64-linux-android-
           sed -i 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' scripts/dtc/dtc-lexer.lex.c_shipped || true
           make CCACHE= lineage-universal7880_defconfig
-          make CCACHE= KCFLAGS="-Wno-error -mstrict-align -mcpu=cortex-a53 -mtune=cortex-a53 -fno-tree-loop-vectorize -Wno-address-of-packed-member -Wno-stringop-overflow -Wno-misleading-indentation -fcommon" -j"$(nproc)" 2>&1 | tee $GITHUB_WORKSPACE/out/build.log | tail -80
+          make CCACHE= KCFLAGS="-Wno-error=unused-function -Wno-error=unused-variable" -j"$(nproc)" 2>&1 | tee $GITHUB_WORKSPACE/out/build.log | tail -80
           test -f arch/arm64/boot/Image
           cp arch/arm64/boot/Image $GITHUB_WORKSPACE/out/Image
           grep -E 'ECT_OC|LOCALVERSION' .config > $GITHUB_WORKSPACE/out/config_final.txt
@@ -147,8 +147,10 @@ jobs:
           mkdir bt && cd bt
           curl -sL -o boot.img $LOSREL/boot.img
           ../magiskboot unpack boot.img 2>&1 | tee ../unpack.log
-          cp ../Image kernel
-          if [ -f extra ]; then DT=extra; elif [ -f dtb ]; then DT=dtb; else DT=; fi
+          mkdir sp && cd sp && cp ../../Image img && ../../magiskboot split img 2>&1 | tee -a ../../unpack.log; ls -la; cd ..
+          if [ -f sp/kernel ]; then cp sp/kernel kernel; else cp ../Image kernel; fi
+          ls -la
+          if [ -f kernel_dtb ]; then DT=kernel_dtb; elif [ -f extra ]; then DT=extra; elif [ -f dtb ]; then DT=dtb; else DT=; fi
           echo "DT=$DT"
           if [ -n "$DT" ]; then
           python3 - "$DT" <<'PY'
@@ -183,7 +185,10 @@ jobs:
           open(p, "wb").write(b); print("patched", total)
           PY
           fi
+          rm -rf sp
           ../magiskboot repack boot.img ../boot_los22_oc.img
+          S=$(stat -c%s ../boot_los22_oc.img); echo "BOOT_SIZE=$S" | tee ../size.txt
+          test "$S" -le 33554432
           cd .. && rm -rf bt magisk.apk magiskboot && ls -la
       - name: Release
         if: always()
