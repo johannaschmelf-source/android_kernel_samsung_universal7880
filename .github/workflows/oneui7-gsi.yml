@@ -72,12 +72,11 @@ jobs:
                      Duo YouTube YTMusic Videos Photos GoogleTTS Gmail2 Maps Drive Messages Meet Keep \
                      AiWallpaper PhotoRemaster PhotoEditor_AIFull VideoEditorLite_Dream_N SamsungVideoPlayer \
                      SamsungCloud SCloud CocktailBarService EasyOneHand3 SoundPicker_S BlockchainBasicKit \
-                     KnoxGuard KnoxAttestationAgent ARCore Chrome HoneyBoardTranslation AICore AIWallpaper \
+                     NfcNci ARCore Chrome HoneyBoardTranslation AICore AIWallpaper \
                      OCRDataProvider SamsungSmartSuggestions SamsungIntelliVoiceServices LiveTranscribe FunModeSDK \
                      DynamicLockscreen SingleTakeService KmxService KnoxNeuralNetworkRuntime DualOutFocusViewer_V \
                      DeviceDiagnostics VoiceAccess MdecService SCPMAgent BGMProvider Rampart Traceur SmartMirroring \
-                     sveservice VTCameraSetting UnifiedWFC VideoTrimmer FacAtFunction SendHelpMessage Fmm \
-                     KnoxZtFramework; do
+                     sveservice VTCameraSetting UnifiedWFC VideoTrimmer FacAtFunction SendHelpMessage Fmm; do
               for x in $d/${p} $d/${p}_* $d/${p}[0-9]*; do [ -d "$x" ] && sudo rm -rf "$x" && echo "rm $x" >> $W/out/removed.txt; done
             done
           done
