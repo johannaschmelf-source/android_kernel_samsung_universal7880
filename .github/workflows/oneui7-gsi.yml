@@ -72,9 +72,9 @@ jobs:
                      Duo YouTube YTMusic Videos Photos GoogleTTS Gmail2 Maps Drive Messages Meet Keep \
                      AiWallpaper PhotoRemaster PhotoEditor_AIFull VideoEditorLite_Dream_N SamsungVideoPlayer \
                      SamsungCloud SCloud CocktailBarService EasyOneHand3 SoundPicker_S BlockchainBasicKit \
-                     NfcNci ARCore Chrome HoneyBoardTranslation AICore AIWallpaper \
+                     NfcNci KnoxGuard ARCore Chrome HoneyBoardTranslation AICore AIWallpaper \
                      OCRDataProvider SamsungSmartSuggestions SamsungIntelliVoiceServices LiveTranscribe FunModeSDK \
-                     DynamicLockscreen SingleTakeService KmxService KnoxNeuralNetworkRuntime DualOutFocusViewer_V \
+                     DynamicLockscreen SingleTakeService KmxService DualOutFocusViewer_V \
                      DeviceDiagnostics VoiceAccess MdecService SCPMAgent BGMProvider Rampart Traceur SmartMirroring \
                      sveservice VTCameraSetting UnifiedWFC VideoTrimmer FacAtFunction SendHelpMessage Fmm; do
               for x in $d/${p} $d/${p}_* $d/${p}[0-9]*; do [ -d "$x" ] && sudo rm -rf "$x" && echo "rm $x" >> $W/out/removed.txt; done
@@ -90,6 +90,9 @@ jobs:
           rm_glob "etc/bpf/netlog.o"
           rm_glob "etc/bpf/tosMarker.o"
           ls etc/bpf | tee -a $W/out/info.txt
+          # KnoxGuard (kgclient) sperrt auf Hardware ohne KG-Modul (3010) -> ganz entfernen, wie S7-Ports
+          rm_glob "etc/permissions/*kgclient*"
+          rm_glob "../system_ext/etc/init/vendor.samsung.hardware.tlc.kg-service.rc"
           # Samsung bootchecker erzwingt Neustarts bei Problemen -> fuer die Analyse raus
           rm_glob "etc/init/bootchecker.rc"
           # Logcat dauerhaft nach /data/misc/logd schreiben (aus der Recovery lesbar)
