@@ -8,7 +8,7 @@ concurrency:
   group: a5-oneui7-gsi
   cancel-in-progress: true
 env:
-  TAG: a5-oneui7-gsi-v2
+  TAG: a5-oneui7-gsi-v1
   GSIURL: https://sourceforge.net/projects/mystic-gsi-updates/files/OneUI/Oneui-a26x-15-A266BXXU1AYB5-AB-20250330-MysticGSI.zip/download
   MAXBYTES: "4563402752"
 jobs:
