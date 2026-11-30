@@ -8,7 +8,7 @@ concurrency:
   group: a5-los22-oc
   cancel-in-progress: true
 env:
-  TAG: a5-los22-oc-v1
+  TAG: a5-los22-oc-v2
   LOSREL: https://github.com/universal7880/lineage_release/releases/download/22.2-20261126
 jobs:
   build:
@@ -60,6 +60,62 @@ jobs:
           PY
           grep -n ect_oc drivers/soc/samsung/Makefile drivers/soc/samsung/ect_parser.c || true
           grep -n ECT_OC drivers/soc/samsung/Kconfig | head -3 || true
+          python3 - <<'PY'
+          T = '\t'
+          def rep(path, old, new):
+              s = open(path).read()
+              assert old in s, 'anchor missing in ' + path + ': ' + old[:60]
+              open(path, 'w').write(s.replace(old, new, 1))
+              print('ok', path)
+          # 1) CPU: OC-Stufen aus ECT/CAL uebernehmen statt cpufreq abzuschalten
+          rep('drivers/cpufreq/exynos-mp-cpufreq-cal.c',
+              T*3 + 'pr_err("%s: DT is not matched cal frequency_table(dt : %d, cal : %d\\n",\n'
+              + T*5 + '__func__, ptr->freq_table[i].frequency,\n'
+              + T*5 + '(unsigned int)ptr_temp_table[i].rate);\n'
+              + T*3 + 'kfree(ptr_temp_table);\n'
+              + T*3 + 'return -EINVAL;\n'
+              + T*2 + '} else {\n',
+              T*3 + 'pr_warn("%s: DT freq %d != cal %d at idx %d, using cal\\n",\n'
+              + T*5 + '__func__, ptr->freq_table[i].frequency,\n'
+              + T*5 + '(unsigned int)ptr_temp_table[i].rate, i);\n'
+              + T*3 + 'ptr->freq_table[i].frequency = (unsigned int)ptr_temp_table[i].rate;\n'
+              + T*3 + 'ptr->volt_table[i] = ptr_temp_table[i].volt;\n'
+              + T*2 + '} else {\n')
+          # 2) GPU: OC-Stufen 1352/1086 + schnelleres Hochtakten
+          g = 'drivers/gpu/arm/t83x/r28p0/platform/exynos/gpu_exynos7880.c'
+          rep(g,
+              'static gpu_dvfs_info gpu_dvfs_table_default[] = {\n'
+              + T + '{1034, 900000, 0, 98, 100, 1, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{962,  900000, 0, 98,  99, 1, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{845,  900000, 0, 78,  98, 1, 0, 1539000, 400000,  962000, CPU_MAX},\n',
+              '#ifdef CONFIG_ECT_OC\n#define A5U_HI_MIN 60\n#define A5U_HI_MAX 85\n#define A5U_HI_STAY 3\n#else\n#define A5U_HI_MIN 98\n#define A5U_HI_MAX 99\n#define A5U_HI_STAY 1\n#endif\n'
+              'static gpu_dvfs_info gpu_dvfs_table_default[] = {\n'
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ > 1200000\n'
+              + T + '{CONFIG_ECT_OC_GPU_KHZ / 1000, 950000, 0, A5U_HI_MIN, 100, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              '#endif\n'
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ >= 1086000\n'
+              + T + '{1086, 950000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{1034, 900000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              '#else\n'
+              + T + '{1034, 900000, 0, 98, 100, 1, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              '#endif\n'
+              + T + '{962,  900000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{845,  900000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000,  962000, CPU_MAX},\n')
+          rep(g,
+              T + '{GPU_MAX_CLOCK, 962},\n' + T + '{GPU_MAX_CLOCK_LIMIT, 962},\n',
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ > 1200000\n'
+              + T + '{GPU_MAX_CLOCK, CONFIG_ECT_OC_GPU_KHZ / 1000},\n' + T + '{GPU_MAX_CLOCK_LIMIT, CONFIG_ECT_OC_GPU_KHZ / 1000},\n'
+              '#else\n'
+              + T + '{GPU_MAX_CLOCK, 962},\n' + T + '{GPU_MAX_CLOCK_LIMIT, 962},\n'
+              '#endif\n')
+          rep(g,
+              T + '{GPU_TEMP_THROTTLING1, 962},\n',
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ > 1200000\n'
+              + T + '{GPU_TEMP_THROTTLING1, CONFIG_ECT_OC_GPU_KHZ / 1000},\n'
+              '#else\n'
+              + T + '{GPU_TEMP_THROTTLING1, 962},\n'
+              '#endif\n')
+          PY
       - name: Defconfig
         shell: bash
         run: |
