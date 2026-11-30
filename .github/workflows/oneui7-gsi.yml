@@ -8,7 +8,7 @@ concurrency:
   group: a5-oneui7-gsi
   cancel-in-progress: true
 env:
-  TAG: a5-oneui7-gsi-v1
+  TAG: a5-oneui7-gsi-v2
   GSIURL: https://sourceforge.net/projects/mystic-gsi-updates/files/OneUI/Oneui-a26x-15-A266BXXU1AYB5-AB-20250330-MysticGSI.zip/download
   MAXBYTES: "4563402752"
 jobs:
@@ -41,6 +41,7 @@ jobs:
       - name: Entpacken und entruempeln
         shell: bash
         run: |
+          set +e
           set -x
           cd $W
           mkdir -p out m
@@ -71,11 +72,17 @@ jobs:
                      Duo YouTube YTMusic Videos Photos GoogleTTS Gmail2 Maps Drive Messages Meet Keep \
                      AiWallpaper PhotoRemaster PhotoEditor_AIFull VideoEditorLite_Dream_N SamsungVideoPlayer \
                      SamsungCloud SCloud CocktailBarService EasyOneHand3 SoundPicker_S BlockchainBasicKit \
-                     KnoxGuard KnoxAttestationAgent ARCore Chrome HoneyBoardTranslation AICore AIWallpaper; do
+                     KnoxGuard KnoxAttestationAgent ARCore Chrome HoneyBoardTranslation AICore AIWallpaper \
+                     OCRDataProvider SamsungSmartSuggestions SamsungIntelliVoiceServices LiveTranscribe FunModeSDK \
+                     DynamicLockscreen SingleTakeService KmxService KnoxNeuralNetworkRuntime DualOutFocusViewer_V \
+                     DeviceDiagnostics VoiceAccess MdecService SCPMAgent BGMProvider Rampart Traceur SmartMirroring \
+                     sveservice VTCameraSetting UnifiedWFC VideoTrimmer FacAtFunction SendHelpMessage Fmm \
+                     KnoxZtFramework; do
               for x in $d/${p} $d/${p}_* $d/${p}[0-9]*; do [ -d "$x" ] && sudo rm -rf "$x" && echo "rm $x" >> $W/out/removed.txt; done
             done
           done
-          rm_glob() { for x in $1; do [ -e "$x" ] && sudo rm -rf "$x" && echo "rm $x" >> $W/out/removed.txt; done; }
+          for x in app/SamsungTTSVoice_*; do case "$x" in *de_DE*|*en_US*) ;; *) sudo rm -rf "$x"; echo "rm $x" >> $W/out/removed.txt;; esac; done
+          rm_glob() { for x in $1; do if [ -e "$x" ]; then sudo rm -rf "$x"; echo "rm $x" >> $W/out/removed.txt; fi; done; true; }
           rm_glob "preload/*"
           rm_glob "hidden/*"
           rm_glob "media/bootsamsung*"
