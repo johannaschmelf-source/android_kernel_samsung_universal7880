@@ -8,7 +8,7 @@ concurrency:
   group: a5-los22-oc
   cancel-in-progress: true
 env:
-  TAG: a5-los22-oc-v2
+  TAG: a5-los22-oc-v1
   LOSREL: https://github.com/universal7880/lineage_release/releases/download/22.2-20261126
 jobs:
   build:
