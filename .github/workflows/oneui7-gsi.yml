@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Platz schaffen
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /opt/hostedtoolcache/go /opt/hostedtoolcache/node /usr/share/swift
           sudo docker image prune -af >/dev/null 2>&1 || true
           df -h /
       - name: Werkzeuge
@@ -26,6 +26,21 @@ jobs:
           git clone --depth 1 -b v1.8.2 https://github.com/erofs/erofs-utils /tmp/eu
           cd /tmp/eu && ./autogen.sh >/dev/null && ./configure --enable-lz4 >/dev/null && make -j"$(nproc)" >/dev/null && sudo make install >/dev/null
           mkfs.erofs --version || mkfs.erofs -V || true
+      - name: Dummy KnoxGuard APK bauen
+        run: |
+          set -e
+          SDK=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}
+          BT=$(ls -d $SDK/build-tools/*/ | sort -V | tail -1)
+          AJ=$(ls $SDK/platforms/*/android.jar | sort -V | tail -1)
+          echo "BT=$BT AJ=$AJ"
+          mkdir -p /tmp/d
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.samsung.android.kgclient" android:versionCode="430000000" android:versionName="4.3.00.7">' '    <application android:hasCode="false" android:label="Device Services"/>' '</manifest>' > /tmp/d/AndroidManifest.xml
+          "${BT}aapt" package -f -M /tmp/d/AndroidManifest.xml -I "$AJ" -F /tmp/d/u.apk
+          "${BT}zipalign" -f 4 /tmp/d/u.apk /tmp/d/a.apk
+          keytool -genkeypair -keystore /tmp/d/ks.jks -storepass android -keypass android -alias d -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android"
+          "${BT}apksigner" sign --ks /tmp/d/ks.jks --ks-pass pass:android --key-pass pass:android --out /tmp/d/KnoxGuard.apk /tmp/d/a.apk
+          "${BT}aapt" dump badging /tmp/d/KnoxGuard.apk | head -2
+          ls -la /tmp/d/KnoxGuard.apk
       - name: GSI holen
         run: |
           mkdir -p /mnt/w && sudo chown $USER /mnt/w || true
@@ -93,7 +108,14 @@ jobs:
           rm_glob "priv-app/KnoxGuard"
           rm_glob "etc/permissions/privapp-permissions-com.samsung.android.kgclient.xml"
           rm_glob "etc/permissions/signature-permissions-com.samsung.android.kgclient.xml"
-          ls priv-app | grep -i knox | tee -a $W/out/info.txt || echo "kein KnoxGuard mehr" | tee -a $W/out/info.txt
+          sudo mkdir -p priv-app/KnoxGuard
+          sudo cp /tmp/d/KnoxGuard.apk priv-app/KnoxGuard/KnoxGuard.apk
+          sudo chmod 644 priv-app/KnoxGuard/KnoxGuard.apk
+          sudo chmod 755 priv-app/KnoxGuard
+          sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' priv-app/KnoxGuard/KnoxGuard.apk 2>/dev/null || true
+          sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' priv-app/KnoxGuard 2>/dev/null || true
+          echo "--- Dummy-KnoxGuard liegt: ---" | tee -a $W/out/info.txt
+          ls -la priv-app/KnoxGuard | tee -a $W/out/info.txt
           printf 'persist.logd.logpersistd=logcatd\npersist.logd.logpersistd.enable=true\npersist.logd.logpersistd.buffer=all\npersist.logd.logpersistd.size=64\npersist.logd.size=4M\n' | sudo tee -a build.prop
           grep -q '^qemu.hw.mainkeys' build.prop || echo 'qemu.hw.mainkeys=1' | sudo tee -a build.prop
           sudo sed -i '/^ro.adb.secure=/d;/^persist.sys.usb.config=/d;/^ro.debuggable=/d' build.prop
@@ -123,6 +145,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd $W
-          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI $TAG" --notes "Mystic One UI 7 (A26) GSI, entruempelt, EROFS lz4hc, in Teilen (cat part* > system_erofs.img)" || true
+          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI $TAG" --notes "dummy kg" || true
           sleep 5
           gh release upload $TAG -R $GITHUB_REPOSITORY out/* --clobber
