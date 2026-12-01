@@ -1,0 +1,70 @@
+name: Build M31 GPU Module
+on:
+  workflow_dispatch:
+  push: {branches: [claude/upbeat-brahmagupta-u4v5tf], paths: [.github/workflows/m31gpu.yml, scripts/m31gpu/**]}
+permissions:
+  contents: write
+concurrency:
+  group: m31gpu
+  cancel-in-progress: true
+env:
+  MINT_SHA: 7f72a8b689677562f028d78b2e91bd79277a0aba
+  KREL: 4.14.284-LONGSU-gffbd2268fef7
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Werkzeuge
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu bc flex bison libssl-dev
+      - name: GPU-Stress bauen (NDK)
+        run: |
+          NDK=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
+          echo "NDK=$NDK"
+          $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -O2 -o gpustress scripts/m31gpu/gpustress.c -lEGL -lGLESv2
+          file gpustress
+      - name: Kernel-Quellen (Mint 9610/9611)
+        run: |
+          mkdir k && cd k
+          git init -q
+          git remote add origin https://github.com/FreshROMs/android_kernel_samsung_exynos9610_mint.git
+          git fetch -q --depth 1 origin $MINT_SHA
+          git checkout -q FETCH_HEAD
+      - name: modules_prepare
+        run: |
+          exec > >(tee -a build.log) 2>&1
+          cd k
+          cp ../scripts/m31gpu/m31.config .config
+          printf 'CONFIG_LITTLE_CPU_MASK=15\nCONFIG_BIG_CPU_MASK=240\n' >> .config
+          rm -rf drivers/kernelsu; mkdir -p drivers/kernelsu; touch drivers/kernelsu/Kconfig drivers/kernelsu/Makefile
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ANDROID_MAJOR_VERSION=r ANDROID_VERSION=110000
+          # fehlende Submodule (KernelSU usw.) als leere Kconfig/Makefile anlegen
+          grep -rhoE '^\s*source\s+"[^"$]+"' --include='Kconfig*' . | sed -E 's/.*"(.*)"/\1/' | sort -u | while read f; do
+            dn=$(dirname "$f"); if [ -L "$dn" ] && [ ! -e "$dn" ]; then rm -f "$dn"; fi
+            [ -e "$f" ] || { mkdir -p "$(dirname "$f")"; touch "$f"; touch "$(dirname "$f")/Makefile"; echo "leer angelegt: $f"; }
+          done
+          ls -la drivers/kernelsu drivers/kernelsu/ 2>&1 | head -5
+          (make olddefconfig && make -j$(nproc) modules_prepare < /dev/null) 2>&1 | tail -60
+          test -f include/generated/autoconf.h
+          echo "#define UTS_RELEASE \"$KREL\"" > include/generated/utsrelease.h
+          cp ../scripts/m31gpu/Module.symvers.in Module.symvers
+      - name: Modul bauen
+        run: |
+          mkdir mod && cp scripts/m31gpu/*.c scripts/m31gpu/Makefile mod/
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+          make -C k M=$PWD/mod modules 2>&1 | tee -a build.log | tail -40
+          ls -la mod/*.ko
+          aarch64-linux-gnu-objdump -h mod/m31peek.ko | grep -E 'versions|modinfo'
+          strings mod/m31peek.ko | grep vermagic
+      - name: Release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view m31-gpu >/dev/null 2>&1 || gh release create m31-gpu --target "$GITHUB_SHA" --title "M31 GPU" --notes "GPU-Tuning-Module fuer den M31" || true
+          sleep 3
+          gh release upload m31-gpu build.log --clobber || true
+          gh release upload m31-gpu mod/*.ko --clobber || true
+          gh release upload m31-gpu gpustress --clobber || true

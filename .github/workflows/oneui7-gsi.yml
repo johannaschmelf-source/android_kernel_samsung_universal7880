@@ -1,0 +1,170 @@
+name: Shrink One UI 7 GSI for A5
+on:
+  workflow_dispatch:
+  push: {branches: [claude/upbeat-brahmagupta-u4v5tf], paths: [.github/workflows/oneui7-gsi.yml]}
+permissions:
+  contents: write
+concurrency:
+  group: a5-oneui7-gsi
+  cancel-in-progress: true
+env:
+  TAG: a5-oneui7-gsi-v1
+  GSIURL: https://sourceforge.net/projects/mystic-gsi-updates/files/OneUI/Oneui-a26x-15-A266BXXU1AYB5-AB-20250330-MysticGSI.zip/download
+  MAXBYTES: "4563402752"
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Platz schaffen
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /opt/hostedtoolcache/go /opt/hostedtoolcache/node /usr/share/swift
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h /
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update && sudo apt-get install -y android-sdk-libsparse-utils e2fsprogs lz4 liblz4-dev uuid-dev libtool autoconf automake pkg-config zlib1g-dev
+          git clone --depth 1 -b v1.8.2 https://github.com/erofs/erofs-utils /tmp/eu
+          cd /tmp/eu && ./autogen.sh >/dev/null && ./configure --enable-lz4 >/dev/null && make -j"$(nproc)" >/dev/null && sudo make install >/dev/null
+          mkfs.erofs --version || mkfs.erofs -V || true
+      - name: Dummy KnoxGuard APK bauen
+        run: |
+          set -e
+          SDK=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}
+          BT=$(ls -d $SDK/build-tools/*/ | sort -V | tail -1)
+          AJ=$(ls $SDK/platforms/*/android.jar | sort -V | tail -1)
+          echo "BT=$BT AJ=$AJ"
+          mkdir -p /tmp/d
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.samsung.android.kgclient" android:versionCode="430000000" android:versionName="4.3.00.7">' '    <application android:hasCode="false" android:label="Device Services"/>' '</manifest>' > /tmp/d/AndroidManifest.xml
+          "${BT}aapt" package -f -M /tmp/d/AndroidManifest.xml -I "$AJ" -F /tmp/d/u.apk
+          "${BT}zipalign" -f 4 /tmp/d/u.apk /tmp/d/a.apk
+          keytool -genkeypair -keystore /tmp/d/ks.jks -storepass android -keypass android -alias d -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android"
+          "${BT}apksigner" sign --ks /tmp/d/ks.jks --ks-pass pass:android --key-pass pass:android --out /tmp/d/KnoxGuard.apk /tmp/d/a.apk
+          "${BT}aapt" dump badging /tmp/d/KnoxGuard.apk | head -2
+          ls -la /tmp/d/KnoxGuard.apk
+      - name: GSI holen
+        run: |
+          mkdir -p /mnt/w && sudo chown $USER /mnt/w || true
+          W=/mnt/w; [ -w $W ] || W=$HOME/w; mkdir -p $W; echo "W=$W" >> $GITHUB_ENV
+          cd $W
+          for i in 1 2 3 4 5 6 7 8 9 10; do echo "Download-Versuch $i"; curl -L --connect-timeout 20 --speed-time 45 --speed-limit 2000000 -o gsi.zip "$GSIURL" && [ "$(stat -c%s gsi.zip 2>/dev/null || echo 0)" -gt 2000000000 ] && break; echo "langsamer/fehlerhafter Mirror, neuer Versuch"; sleep 3; done
+          ls -la gsi.zip
+          unzip -o gsi.zip && rm -f gsi.zip
+          ls -la
+          IMG=$(ls *.img | head -1)
+          if [ "$(head -c4 $IMG | xxd -p)" = "3aff26ed" ]; then simg2img $IMG raw.img && rm $IMG; else mv $IMG raw.img; fi
+          ls -la raw.img; df -h $W
+      - name: Entpacken und entruempeln
+        shell: bash
+        run: |
+          set +e
+          set -x
+          cd $W
+          mkdir -p out m
+          if [ "$(dd if=raw.img bs=1 skip=1024 count=4 2>/dev/null | xxd -p)" = "e2e1f5e0" ]; then
+            echo FS=erofs | tee out/info.txt
+            sudo fsck.erofs --extract=$W/m --preserve --xattrs raw.img && sudo rm -f raw.img
+          else
+            echo FS=ext4 | tee out/info.txt
+            sudo e2fsck -fy raw.img || true
+            sudo mount -o loop,rw raw.img m
+          fi
+          sudo rm -f raw.img.bak
+          S=m; [ -d m/system ] && S=m/system
+          echo "ROOT=$S" | tee -a out/info.txt
+          cd $S
+          for d in app priv-app; do
+            for p in Facebook FBAppManager FBInstaller FBServices Netflix OneDrive LinkedIn Office MSSkype Spotify \
+                     Bixby BixbyWakeup BixbyAgent BixbyVisionFramework BixbyHome Routines SmartTutor Tips \
+                     AREmoji AREmojiEditor ARZone ARDrawing AvatarEmojiSticker StickerCenter LiveStickers \
+                     MCSAgent SamsungFree SamsungGlobalGoals GlobalGoals Kids KidsHome SamsungKids \
+                     SmartSwitch SmartSwitchAgent SamsungMembers Upday YourPhone LinkToWindows MSLinkToWindows \
+                     DeX DesktopModeUiService GameOptimizer GameTools GameHome DigitalWellbeing Wellbeing \
+                     SamsungTV SamsungTVPlus TVPlus SmartThings SmartThingsKit Stories StoryService \
+                     SamsungPay SamsungPass SamsungWallet SPayFramework PaymentFramework \
+                     Duo YouTube YTMusic Videos Photos GoogleTTS Gmail2 Maps Drive Messages Meet Keep \
+                     AiWallpaper PhotoRemaster PhotoEditor_AIFull VideoEditorLite_Dream_N SamsungVideoPlayer \
+                     SamsungCloud SCloud CocktailBarService EasyOneHand3 SoundPicker_S BlockchainBasicKit \
+                     NfcNci ARCore Chrome HoneyBoardTranslation AICore AIWallpaper \
+                     OCRDataProvider SamsungSmartSuggestions SamsungIntelliVoiceServices LiveTranscribe FunModeSDK \
+                     DynamicLockscreen SingleTakeService KmxService KnoxNeuralNetworkRuntime DualOutFocusViewer_V \
+                     DeviceDiagnostics VoiceAccess MdecService SCPMAgent BGMProvider Rampart Traceur SmartMirroring \
+                     sveservice VTCameraSetting UnifiedWFC VideoTrimmer FacAtFunction SendHelpMessage Fmm; do
+              for x in $d/${p} $d/${p}_* $d/${p}[0-9]*; do [ -d "$x" ] && sudo rm -rf "$x" && echo "rm $x" >> $W/out/removed.txt; done
+            done
+          done
+          for x in app/SamsungTTSVoice_*; do case "$x" in *de_DE*|*en_US*) ;; *) sudo rm -rf "$x"; echo "rm $x" >> $W/out/removed.txt;; esac; done
+          rm_glob() { for x in $1; do if [ -e "$x" ]; then sudo rm -rf "$x"; echo "rm $x" >> $W/out/removed.txt; fi; done; true; }
+          rm_glob "preload/*"
+          rm_glob "hidden/*"
+          rm_glob "media/bootsamsung*"
+          rm_glob "priv-app/SamsungDeviceHealthManagerService"
+          rm_glob "priv-app/FaceService"
+          rm_glob "priv-app/smartfaceservice"
+          rm_glob "etc/bpf/bpfMemEvents.o"
+          rm_glob "etc/bpf/netlog.o"
+          rm_glob "etc/bpf/tosMarker.o"
+          rm_glob "etc/init/bootchecker.rc"
+          rm_glob "priv-app/KnoxGuard"
+          rm_glob "etc/permissions/privapp-permissions-com.samsung.android.kgclient.xml"
+          rm_glob "etc/permissions/signature-permissions-com.samsung.android.kgclient.xml"
+          sudo mkdir -p priv-app/KnoxGuard
+          sudo cp /tmp/d/KnoxGuard.apk priv-app/KnoxGuard/KnoxGuard.apk
+          sudo chmod 644 priv-app/KnoxGuard/KnoxGuard.apk
+          sudo chmod 755 priv-app/KnoxGuard
+          sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' priv-app/KnoxGuard/KnoxGuard.apk 2>/dev/null || true
+          sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' priv-app/KnoxGuard 2>/dev/null || true
+          printf 'persist.logd.logpersistd=logcatd\npersist.logd.logpersistd.enable=true\n' | sudo tee -a build.prop
+          for bp in build.prop ../system_ext/etc/build.prop ../product/etc/build.prop ../vendor/build.prop; do [ -f "$bp" ] && sudo sed -i '/^qemu.hw.mainkeys=/d' "$bp" && echo 'qemu.hw.mainkeys=1' | sudo tee -a "$bp" >/dev/null; done
+          sudo sed -i '/^ro.adb.secure=/d;/^persist.sys.usb.config=/d;/^ro.debuggable=/d' build.prop
+          printf 'ro.adb.secure=0\npersist.sys.usb.config=mtp,adb\nro.debuggable=1\npersist.service.adb.enable=1\npersist.service.debuggable=1\n' | sudo tee -a build.prop
+          cd $W
+          cat out/removed.txt || true
+          sudo du -sm m | tee -a out/info.txt
+      - name: KnoxGuard-Framework entsperren (services.jar)
+        shell: bash
+        run: |
+          set -e
+          cd $W
+          S=m; [ -d m/system ] && S=m/system
+          JDK=${JAVA_HOME_17_X64:-$JAVA_HOME}
+          G=https://dl.google.com/android/maven2/com/android/tools/smali
+          mkdir -p /tmp/kg && cd /tmp/kg
+          curl -sL -o d2.jar $G/smali-dexlib2/3.0.5/smali-dexlib2-3.0.5.jar
+          curl -sL -o ut.jar $G/smali-util/3.0.5/smali-util-3.0.5.jar
+          curl -sL -o gv.jar https://repo1.maven.org/maven2/com/google/guava/guava/28.1-jre/guava-28.1-jre.jar
+          curl -sL -o KgDexPatch.java https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/KgDexPatch.java
+          CP="d2.jar:ut.jar:gv.jar"
+          "$JDK/bin/javac" -cp "$CP" KgDexPatch.java
+          JAR=$W/$S/framework/services.jar
+          cp "$JAR" services.jar
+          unzip -o services.jar classes2.dex >/dev/null
+          "$JDK/bin/java" -cp "$CP:." KgDexPatch classes2.dex classes2_new.dex
+          mv -f classes2_new.dex classes2.dex
+          zip -j services.jar classes2.dex >/dev/null
+          sudo cp services.jar "$JAR"
+          sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' "$JAR" 2>/dev/null || true
+          sudo rm -f $W/$S/framework/oat/arm64/services.odex $W/$S/framework/oat/arm64/services.vdex $W/$S/framework/oat/arm64/services.art
+          echo "services.jar gepatcht" | tee -a $W/out/info.txt
+      - name: EROFS bauen
+        shell: bash
+        run: |
+          set -e
+          cd $W
+          sudo mkfs.erofs -zlz4hc,12 -T0 --mount-point=/ out/system_erofs.img m 2>&1 | tail -5
+          mountpoint -q m && sudo umount m || true
+          sudo rm -rf m raw.img
+          sudo chown $USER out/system_erofs.img
+          SZ=$(stat -c%s out/system_erofs.img); echo "SIZE=$SZ" | tee -a out/info.txt
+          sha256sum out/system_erofs.img | tee out/system_erofs.sha256
+          split -b 1900m -d out/system_erofs.img out/system_erofs.img.part
+          rm out/system_erofs.img
+          ls -la out
+      - name: Release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd $W
+          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI" --notes "oneui7 oc" || true
+          sleep 5
+          gh release upload $TAG -R $GITHUB_REPOSITORY out/* --clobber

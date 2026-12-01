@@ -1,0 +1,200 @@
+name: Build A5 LOS22 OC Kernel
+on:
+  workflow_dispatch:
+  push: {branches: [claude/upbeat-brahmagupta-u4v5tf], paths: [.github/workflows/los22-oc.yml]}
+permissions:
+  contents: write
+concurrency:
+  group: a5-los22-oc
+  cancel-in-progress: true
+env:
+  TAG: a5-los22-oc-v1
+  LOSREL: https://github.com/universal7880/lineage_release/releases/download/22.2-20261126
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pakete
+        run: sudo apt-get update && sudo apt-get install -y bc bison flex libssl-dev python2 device-tree-compiler cpio patchutils unzip
+      - name: Toolchain und Quelle
+        run: |
+          git clone --depth 1 -b lineage-19.0 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 $HOME/tc
+          git clone --depth 1 -b lineage-22.2 https://github.com/universal7880/android_kernel_samsung_universal78X0-3.18 $HOME/k
+      - name: OC-Patch uebertragen
+        shell: bash
+        run: |
+          set -x
+          mkdir -p out
+          git fetch origin rise
+          git diff origin/rise HEAD -- drivers/soc/samsung drivers/cpufreq drivers/gpu/arm include/soc/samsung > out/oc.diff
+          cd $HOME/k
+          patch -p1 --forward --fuzz=3 --no-backup-if-mismatch < $GITHUB_WORKSPACE/out/oc.diff > $GITHUB_WORKSPACE/out/patch.log 2>&1 || true
+          cat $GITHUB_WORKSPACE/out/patch.log
+          find . -name '*.rej' | tee $GITHUB_WORKSPACE/out/rejects.txt
+          for r in $(find . -name '*.rej'); do echo "=== $r"; cat $r; done > $GITHUB_WORKSPACE/out/rejects_full.txt || true
+          find . -name '*.rej' -delete
+          cp $GITHUB_WORKSPACE/drivers/soc/samsung/ect_oc.c drivers/soc/samsung/ect_oc.c
+          sed -i -E 's/^(#define CL[01]_MAX_VOLT[[:space:]]+)1[0-9]{6}/\11300000/' drivers/cpufreq/exynos-mp-cpufreq.c
+          sed -i -E 's/^(#define GPU_MAX_VOLT[[:space:]]+)1[0-9]{6}/\11250000/' drivers/gpu/arm/t83x/r28p0/platform/exynos/gpu_custom_interface.c
+          python3 - <<'PY'
+          p = 'drivers/soc/samsung/ect_oc.c'
+          s = open(p).read()
+          anchor = '\tif (!replace)\n\t\treturn;'
+          add = ('\tif (th && oc->thermal)\n'
+                 '\t\tfor (f = 0; f < th->num_of_function; f++) {\n'
+                 '\t\t\tstruct ect_ap_thermal_function *fn = &th->function_list[f];\n'
+                 '\t\t\tif (strncmp(fn->function_name, "CPU", 3) || !fn->num_of_range)\n'
+                 '\t\t\t\tcontinue;\n'
+                 '\t\t\tif (fn->range_list[0].max_frequency < oc->target) {\n'
+                 '\t\t\t\tpr_info("%s: %s range0 max %u -> %u kHz\\n", oc->name, fn->function_name, fn->range_list[0].max_frequency, oc->target);\n'
+                 '\t\t\t\tfn->range_list[0].max_frequency = oc->target;\n'
+                 '\t\t\t}\n'
+                 '\t\t}\n\n')
+          assert anchor in s, 'anchor missing'
+          s = s.replace(anchor, add + anchor, 1)
+          open(p, 'w').write(s)
+          print('thermal range0 patch ok')
+          PY
+          grep -n ect_oc drivers/soc/samsung/Makefile drivers/soc/samsung/ect_parser.c || true
+          grep -n ECT_OC drivers/soc/samsung/Kconfig | head -3 || true
+          python3 - <<'PY'
+          T = '\t'
+          def rep(path, old, new):
+              s = open(path).read()
+              assert old in s, 'anchor missing in ' + path + ': ' + old[:60]
+              open(path, 'w').write(s.replace(old, new, 1))
+              print('ok', path)
+          # 1) CPU: OC-Stufen aus ECT/CAL uebernehmen statt cpufreq abzuschalten
+          rep('drivers/cpufreq/exynos-mp-cpufreq-cal.c',
+              T*3 + 'pr_err("%s: DT is not matched cal frequency_table(dt : %d, cal : %d\\n",\n'
+              + T*5 + '__func__, ptr->freq_table[i].frequency,\n'
+              + T*5 + '(unsigned int)ptr_temp_table[i].rate);\n'
+              + T*3 + 'kfree(ptr_temp_table);\n'
+              + T*3 + 'return -EINVAL;\n'
+              + T*2 + '} else {\n',
+              T*3 + 'pr_warn("%s: DT freq %d != cal %d at idx %d, using cal\\n",\n'
+              + T*5 + '__func__, ptr->freq_table[i].frequency,\n'
+              + T*5 + '(unsigned int)ptr_temp_table[i].rate, i);\n'
+              + T*3 + 'ptr->freq_table[i].frequency = (unsigned int)ptr_temp_table[i].rate;\n'
+              + T*3 + 'ptr->volt_table[i] = ptr_temp_table[i].volt;\n'
+              + T*2 + '} else {\n')
+          # 2) GPU: OC-Stufen 1352/1086 + schnelleres Hochtakten
+          g = 'drivers/gpu/arm/t83x/r28p0/platform/exynos/gpu_exynos7880.c'
+          rep(g,
+              'static gpu_dvfs_info gpu_dvfs_table_default[] = {\n'
+              + T + '{1034, 900000, 0, 98, 100, 1, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{962,  900000, 0, 98,  99, 1, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{845,  900000, 0, 78,  98, 1, 0, 1539000, 400000,  962000, CPU_MAX},\n',
+              '#ifdef CONFIG_ECT_OC\n#define A5U_HI_MIN 60\n#define A5U_HI_MAX 85\n#define A5U_HI_STAY 3\n#else\n#define A5U_HI_MIN 98\n#define A5U_HI_MAX 99\n#define A5U_HI_STAY 1\n#endif\n'
+              'static gpu_dvfs_info gpu_dvfs_table_default[] = {\n'
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ > 1200000\n'
+              + T + '{CONFIG_ECT_OC_GPU_KHZ / 1000, 950000, 0, A5U_HI_MIN, 100, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              '#endif\n'
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ >= 1086000\n'
+              + T + '{1086, 950000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{1034, 900000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              '#else\n'
+              + T + '{1034, 900000, 0, 98, 100, 1, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              '#endif\n'
+              + T + '{962,  900000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000, 1482000, CPU_MAX},\n'
+              + T + '{845,  900000, 0, A5U_HI_MIN, A5U_HI_MAX, A5U_HI_STAY, 0, 1539000, 400000,  962000, CPU_MAX},\n')
+          rep(g,
+              T + '{GPU_MAX_CLOCK, 962},\n' + T + '{GPU_MAX_CLOCK_LIMIT, 962},\n',
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ > 1200000\n'
+              + T + '{GPU_MAX_CLOCK, CONFIG_ECT_OC_GPU_KHZ / 1000},\n' + T + '{GPU_MAX_CLOCK_LIMIT, CONFIG_ECT_OC_GPU_KHZ / 1000},\n'
+              '#else\n'
+              + T + '{GPU_MAX_CLOCK, 962},\n' + T + '{GPU_MAX_CLOCK_LIMIT, 962},\n'
+              '#endif\n')
+          rep(g,
+              T + '{GPU_TEMP_THROTTLING1, 962},\n',
+              '#if defined(CONFIG_ECT_OC) && CONFIG_ECT_OC_GPU_KHZ > 1200000\n'
+              + T + '{GPU_TEMP_THROTTLING1, CONFIG_ECT_OC_GPU_KHZ / 1000},\n'
+              '#else\n'
+              + T + '{GPU_TEMP_THROTTLING1, 962},\n'
+              '#endif\n')
+          PY
+      - name: Defconfig
+        shell: bash
+        run: |
+          cd $HOME/k
+          D=arch/arm64/configs/lineage-universal7880_defconfig
+          sed -i 's|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION="-A5Ultra-LOS22-OC"|' $D
+          grep '^CONFIG_ECT_OC\|^# CONFIG_ECT_OC' $GITHUB_WORKSPACE/arch/arm64/configs/rise-a5y17lte_defconfig >> $D
+          sed -i 's|^CONFIG_ECT_OC_CPU_KHZ=.*|CONFIG_ECT_OC_CPU_KHZ=2002000|; s|^CONFIG_ECT_OC_CPU_UV_DELTA=.*|CONFIG_ECT_OC_CPU_UV_DELTA=25000|; s|^CONFIG_ECT_OC_GPU_KHZ=.*|CONFIG_ECT_OC_GPU_KHZ=1352000|; s|^CONFIG_ECT_OC_GPU_TOP_EXTRA_UV=.*|CONFIG_ECT_OC_GPU_TOP_EXTRA_UV=50000|; s|^CONFIG_ECT_OC_THERMAL_SHIFT=.*|CONFIG_ECT_OC_THERMAL_SHIFT=20|' $D
+          grep -E 'ECT_OC|LOCALVERSION' $D | tee $GITHUB_WORKSPACE/out/defconfig_oc.txt
+      - name: Bauen
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd $HOME/k
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE=$HOME/tc/bin/aarch64-linux-android-
+          sed -i 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' scripts/dtc/dtc-lexer.lex.c_shipped || true
+          make CCACHE= lineage-universal7880_defconfig
+          make CCACHE= KCFLAGS="-Wno-error=unused-function -Wno-error=unused-variable" -j"$(nproc)" 2>&1 | tee $GITHUB_WORKSPACE/out/build.log | tail -80
+          test -f arch/arm64/boot/Image
+          cp arch/arm64/boot/Image $GITHUB_WORKSPACE/out/Image
+          grep -E 'ECT_OC|LOCALVERSION' .config > $GITHUB_WORKSPACE/out/config_final.txt
+      - name: Boot-Image packen
+        shell: bash
+        run: |
+          set -e
+          cd $GITHUB_WORKSPACE/out
+          curl -sL -o magisk.apk https://github.com/topjohnwu/Magisk/releases/download/v28.1/Magisk-v28.1.apk
+          unzip -p magisk.apk lib/x86_64/libmagiskboot.so > magiskboot && chmod +x magiskboot
+          mkdir bt && cd bt
+          curl -sL -o boot.img $LOSREL/boot.img
+          ../magiskboot unpack boot.img 2>&1 | tee ../unpack.log
+          mkdir sp && cd sp && cp ../../Image img && ../../magiskboot split img 2>&1 | tee -a ../../unpack.log; ls -la; cd ..
+          if [ -f sp/kernel ]; then cp sp/kernel kernel; else cp ../Image kernel; fi
+          ls -la
+          if [ -f kernel_dtb ]; then DT=kernel_dtb; elif [ -f extra ]; then DT=extra; elif [ -f dtb ]; then DT=dtb; else DT=; fi
+          echo "DT=$DT"
+          if [ -n "$DT" ]; then
+          python3 - "$DT" <<'PY'
+          import sys, struct
+          p = sys.argv[1]
+          want = {"cl0_max_support_idx": 0, "cl1_max_support_idx": 0, "cl0_boot_max_qos": 2002000, "cl1_boot_max_qos": 2002000}
+          b = bytearray(open(p, "rb").read())
+          pos = 0; total = 0
+          while True:
+              i = b.find(b"\xd0\x0d\xfe\xed", pos)
+              if i < 0: break
+              (magic, size, off_struct, off_str, off_rsv, ver, lcv, bcpu, size_str, size_struct) = struct.unpack(">10I", b[i:i+40])
+              if size < 64 or i + size > len(b) or off_struct >= size:
+                  pos = i + 4; continue
+              s0 = i + off_struct; strs = i + off_str; q = s0; end = s0 + size_struct; hits = []
+              while q < end:
+                  tok = struct.unpack(">I", b[q:q+4])[0]; q += 4
+                  if tok == 1:
+                      e = b.index(b"\0", q); q = (e + 1 + 3) & ~3
+                  elif tok == 3:
+                      ln, no = struct.unpack(">II", b[q:q+8]); q += 8
+                      ne = b.index(b"\0", strs + no); name = b[strs+no:ne].decode()
+                      if name in want and ln == 4:
+                          old = struct.unpack(">I", b[q:q+4])[0]
+                          if old != want[name]:
+                              b[q:q+4] = struct.pack(">I", want[name]); hits.append("%s %d->%d" % (name, old, want[name]))
+                      q = (q + ln + 3) & ~3
+                  elif tok in (2, 4): pass
+                  else: break
+              print("dtb @0x%x: %s" % (i, ", ".join(hits) or "-")); total += len(hits)
+              pos = i + size
+          open(p, "wb").write(b); print("patched", total)
+          PY
+          fi
+          rm -rf sp
+          ../magiskboot repack boot.img ../boot_los22_oc.img
+          S=$(stat -c%s ../boot_los22_oc.img); echo "BOOT_SIZE=$S" | tee ../size.txt
+          test "$S" -le 33554432
+          cd .. && rm -rf bt magisk.apk magiskboot && ls -la
+      - name: Release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --target "$GITHUB_SHA" --title "A5 LOS22 OC $TAG" --notes "universal7880 LineageOS 22.2 Kernel + ECT-OC (CPU 2002 / GPU 1352), GCC 10.3" || true
+          sleep 5
+          gh release upload $TAG out/* --clobber
