@@ -90,10 +90,10 @@ jobs:
           rm_glob "etc/bpf/tosMarker.o"
           ls etc/bpf | tee -a $W/out/info.txt
           rm_glob "etc/init/bootchecker.rc"
-          sudo mkdir -p etc/sysconfig
-          printf '%s\n' '<config>' '  <component-override package="com.samsung.android.kgclient">' '    <component class="com.samsung.android.kgclient.agent.KGDeviceAdminReceiver" enabled="false"/>' '    <component class="com.samsung.android.kgclient.receiver.LockedBootCompletedReceiver" enabled="false"/>' '    <component class="com.samsung.android.kgclient.ui.activities.warning.WarningScreenActivity" enabled="false"/>' '    <component class="com.samsung.android.kgclient.ui.activities.overdue.OverdueMessageActivity" enabled="false"/>' '    <component class="com.samsung.android.kgclient.ui.activities.blink.BlinkScreenActivity" enabled="false"/>' '    <component class="com.samsung.android.kgclient.ui.activities.relockreminder.RelockReminderActivity" enabled="false"/>' '    <component class="com.samsung.android.kgclient.ui.activities.support.SupportScreenActivity" enabled="false"/>' '  </component-override>' '</config>' | sudo tee etc/sysconfig/kg-nolock.xml
-          echo "--- KnoxGuard bleibt: ---" | tee -a $W/out/info.txt
-          ls priv-app | grep -i knox | tee -a $W/out/info.txt || echo "FEHLER: KnoxGuard fehlt" | tee -a $W/out/info.txt
+          rm_glob "priv-app/KnoxGuard"
+          rm_glob "etc/permissions/privapp-permissions-com.samsung.android.kgclient.xml"
+          rm_glob "etc/permissions/signature-permissions-com.samsung.android.kgclient.xml"
+          ls priv-app | grep -i knox | tee -a $W/out/info.txt || echo "kein KnoxGuard mehr" | tee -a $W/out/info.txt
           printf 'persist.logd.logpersistd=logcatd\npersist.logd.logpersistd.enable=true\npersist.logd.logpersistd.buffer=all\npersist.logd.logpersistd.size=64\npersist.logd.size=4M\n' | sudo tee -a build.prop
           grep -q '^qemu.hw.mainkeys' build.prop || echo 'qemu.hw.mainkeys=1' | sudo tee -a build.prop
           sudo sed -i '/^ro.adb.secure=/d;/^persist.sys.usb.config=/d;/^ro.debuggable=/d' build.prop
