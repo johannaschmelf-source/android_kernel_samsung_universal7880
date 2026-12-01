@@ -71,9 +71,6 @@ jobs:
           sudo rm -f raw.img.bak
           S=m; [ -d m/system ] && S=m/system
           echo "ROOT=$S" | tee -a out/info.txt
-          sudo du -sm m | tee -a out/info.txt
-          ( cd $S && sudo du -sm app/* priv-app/* 2>/dev/null | sort -rn | head -80 ) > out/apps_before.txt
-          cat out/apps_before.txt
           cd $S
           for d in app priv-app; do
             for p in Facebook FBAppManager FBInstaller FBServices Netflix OneDrive LinkedIn Office MSSkype Spotify \
@@ -100,10 +97,12 @@ jobs:
           rm_glob "preload/*"
           rm_glob "hidden/*"
           rm_glob "media/bootsamsung*"
+          rm_glob "priv-app/SamsungDeviceHealthManagerService"
+          rm_glob "priv-app/FaceService"
+          rm_glob "priv-app/smartfaceservice"
           rm_glob "etc/bpf/bpfMemEvents.o"
           rm_glob "etc/bpf/netlog.o"
           rm_glob "etc/bpf/tosMarker.o"
-          ls etc/bpf | tee -a $W/out/info.txt
           rm_glob "etc/init/bootchecker.rc"
           rm_glob "priv-app/KnoxGuard"
           rm_glob "etc/permissions/privapp-permissions-com.samsung.android.kgclient.xml"
@@ -114,13 +113,10 @@ jobs:
           sudo chmod 755 priv-app/KnoxGuard
           sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' priv-app/KnoxGuard/KnoxGuard.apk 2>/dev/null || true
           sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' priv-app/KnoxGuard 2>/dev/null || true
-          echo "--- Dummy-KnoxGuard liegt: ---" | tee -a $W/out/info.txt
-          ls -la priv-app/KnoxGuard | tee -a $W/out/info.txt
-          printf 'persist.logd.logpersistd=logcatd\npersist.logd.logpersistd.enable=true\npersist.logd.logpersistd.buffer=all\npersist.logd.logpersistd.size=64\npersist.logd.size=4M\n' | sudo tee -a build.prop
-          grep -q '^qemu.hw.mainkeys' build.prop || echo 'qemu.hw.mainkeys=1' | sudo tee -a build.prop
+          printf 'persist.logd.logpersistd=logcatd\npersist.logd.logpersistd.enable=true\n' | sudo tee -a build.prop
+          for bp in build.prop ../system_ext/etc/build.prop ../product/etc/build.prop ../vendor/build.prop; do [ -f "$bp" ] && sudo sed -i '/^qemu.hw.mainkeys=/d' "$bp" && echo 'qemu.hw.mainkeys=1' | sudo tee -a "$bp" >/dev/null; done
           sudo sed -i '/^ro.adb.secure=/d;/^persist.sys.usb.config=/d;/^ro.debuggable=/d' build.prop
           printf 'ro.adb.secure=0\npersist.sys.usb.config=mtp,adb\nro.debuggable=1\npersist.service.adb.enable=1\npersist.service.debuggable=1\n' | sudo tee -a build.prop
-          grep -rn 'ro.adb.secure\|ro.debuggable' build.prop ../system_ext/etc/build.prop ../product/etc/build.prop 2>/dev/null | tee -a $W/out/info.txt
           cd $W
           cat out/removed.txt || true
           sudo du -sm m | tee -a out/info.txt
@@ -140,7 +136,6 @@ jobs:
           CP="d2.jar:ut.jar:gv.jar"
           "$JDK/bin/javac" -cp "$CP" KgDexPatch.java
           JAR=$W/$S/framework/services.jar
-          ls -la "$JAR"
           cp "$JAR" services.jar
           unzip -o services.jar classes2.dex >/dev/null
           "$JDK/bin/java" -cp "$CP:." KgDexPatch classes2.dex classes2_new.dex
@@ -149,9 +144,7 @@ jobs:
           sudo cp services.jar "$JAR"
           sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' "$JAR" 2>/dev/null || true
           sudo rm -f $W/$S/framework/oat/arm64/services.odex $W/$S/framework/oat/arm64/services.vdex $W/$S/framework/oat/arm64/services.art
-          echo "services.jar gepatcht:" | tee -a $W/out/info.txt
-          ls -la "$JAR" | tee -a $W/out/info.txt
-          (ls $W/$S/framework/oat/arm64/ | grep -i services || echo "services-oat entfernt") | tee -a $W/out/info.txt
+          echo "services.jar gepatcht" | tee -a $W/out/info.txt
       - name: EROFS bauen
         shell: bash
         run: |
@@ -162,7 +155,6 @@ jobs:
           sudo rm -rf m raw.img
           sudo chown $USER out/system_erofs.img
           SZ=$(stat -c%s out/system_erofs.img); echo "SIZE=$SZ" | tee -a out/info.txt
-          if [ "$SZ" -gt "$MAXBYTES" ]; then echo "ZU GROSS" | tee -a out/info.txt; fi
           sha256sum out/system_erofs.img | tee out/system_erofs.sha256
           split -b 1900m -d out/system_erofs.img out/system_erofs.img.part
           rm out/system_erofs.img
@@ -173,6 +165,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd $W
-          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI $TAG" --notes "dummy kg + fw patch" || true
+          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI" --notes "oneui7 oc" || true
           sleep 5
           gh release upload $TAG -R $GITHUB_REPOSITORY out/* --clobber
