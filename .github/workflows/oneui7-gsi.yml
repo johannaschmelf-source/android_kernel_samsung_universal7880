@@ -31,7 +31,7 @@ jobs:
           mkdir -p /mnt/w && sudo chown $USER /mnt/w || true
           W=/mnt/w; [ -w $W ] || W=$HOME/w; mkdir -p $W; echo "W=$W" >> $GITHUB_ENV
           cd $W
-          curl -sL --retry 5 -o gsi.zip "$GSIURL"
+          for i in 1 2 3 4 5 6 7 8 9 10; do echo "Download-Versuch $i"; curl -L --connect-timeout 20 --speed-time 45 --speed-limit 2000000 -o gsi.zip "$GSIURL" && [ "$(stat -c%s gsi.zip 2>/dev/null || echo 0)" -gt 2000000000 ] && break; echo "langsamer/fehlerhafter Mirror, neuer Versuch"; sleep 3; done
           ls -la gsi.zip
           unzip -o gsi.zip && rm -f gsi.zip
           ls -la
