@@ -50,11 +50,10 @@ jobs:
           sudo rm -f $S/etc/permissions/privapp-permissions-com.samsung.android.kgclient.xml
           sudo rm -f $S/etc/permissions/signature-permissions-com.samsung.android.kgclient.xml
           sudo rm -f m/system_ext/etc/init/vendor.samsung.hardware.tlc.kg-service.rc
-          # Haertung: TrustZone-Integritaet aus + Knox-Feature leeren
           echo 'ro.config.tima=0' | sudo tee -a $S/build.prop
           sudo sed -i -E 's#(<SEC_FLOATING_FEATURE_KNOX[^>]*>)[^<]*#\1#g' $S/etc/floating_feature.xml 2>/dev/null || true
           ( cd $S && ls priv-app | grep -i knox || echo 'kein KnoxGuard mehr' ) | tee -a $W/out/info.txt
-          du -sm m | tee -a out/info.txt
+          sudo du -sm m 2>/dev/null | tee -a out/info.txt || true
       - name: EROFS bauen
         shell: bash
         run: |
