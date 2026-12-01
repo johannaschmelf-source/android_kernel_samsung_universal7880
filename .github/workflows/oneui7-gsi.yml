@@ -124,6 +124,34 @@ jobs:
           cd $W
           cat out/removed.txt || true
           sudo du -sm m | tee -a out/info.txt
+      - name: KnoxGuard-Framework entsperren (services.jar)
+        shell: bash
+        run: |
+          set -e
+          cd $W
+          S=m; [ -d m/system ] && S=m/system
+          JDK=${JAVA_HOME_17_X64:-$JAVA_HOME}
+          G=https://dl.google.com/android/maven2/com/android/tools/smali
+          mkdir -p /tmp/kg && cd /tmp/kg
+          curl -sL -o d2.jar $G/smali-dexlib2/3.0.5/smali-dexlib2-3.0.5.jar
+          curl -sL -o ut.jar $G/smali-util/3.0.5/smali-util-3.0.5.jar
+          curl -sL -o gv.jar https://repo1.maven.org/maven2/com/google/guava/guava/28.1-jre/guava-28.1-jre.jar
+          curl -sL -o KgDexPatch.java https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/KgDexPatch.java
+          CP="d2.jar:ut.jar:gv.jar"
+          "$JDK/bin/javac" -cp "$CP" KgDexPatch.java
+          JAR=$W/$S/framework/services.jar
+          ls -la "$JAR"
+          cp "$JAR" services.jar
+          unzip -o services.jar classes2.dex >/dev/null
+          "$JDK/bin/java" -cp "$CP:." KgDexPatch classes2.dex classes2_new.dex
+          mv -f classes2_new.dex classes2.dex
+          zip -j services.jar classes2.dex >/dev/null
+          sudo cp services.jar "$JAR"
+          sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' "$JAR" 2>/dev/null || true
+          sudo rm -f $W/$S/framework/oat/arm64/services.odex $W/$S/framework/oat/arm64/services.vdex $W/$S/framework/oat/arm64/services.art
+          echo "services.jar gepatcht:" | tee -a $W/out/info.txt
+          ls -la "$JAR" | tee -a $W/out/info.txt
+          (ls $W/$S/framework/oat/arm64/ | grep -i services || echo "services-oat entfernt") | tee -a $W/out/info.txt
       - name: EROFS bauen
         shell: bash
         run: |
@@ -145,6 +173,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd $W
-          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI $TAG" --notes "dummy kg" || true
+          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI $TAG" --notes "dummy kg + fw patch" || true
           sleep 5
           gh release upload $TAG -R $GITHUB_REPOSITORY out/* --clobber
