@@ -58,7 +58,7 @@ The A5/A7 2017 has **no Knox Guard Trusted Execution trustlet** (the hardware pr
 | Known issue | Note |
 |---|---|
 | **Samsung Camera app** | ⚠️ Not working — the stock camera reads Exynos-9/A26 HAL vendor tags the Exynos 7880 does not provide. Use a third-party Camera2 app. |
-| **Performance** | ⚠️ One UI 7 is heavy for a 2017 SoC; expect occasional lag. The overclock kernel helps. |
+| **Performance** | ⚠️ One UI 7 is heavy for a 2017 SoC; expect occasional lag in folders / quick panel. The overclock kernel helps. |
 | **Some Samsung services** | ⚠️ A few Samsung apps that depend on A26-only hardware may crash silently; they are non-fatal. |
 | **VoLTE / VoWiFi** | ⚠️ Experimental (inherited from LineageOS 22.2). |
 | **SELinux** | Permissive (inherited from the base). |
@@ -74,7 +74,7 @@ The A5/A7 2017 has **no Knox Guard Trusted Execution trustlet** (the hardware pr
 | CPU (Cortex-A53) | 1898 MHz | **2002 MHz** |
 | GPU (Mali-T830) | 1001 MHz | **1352 MHz** |
 
-> ⚠️ **2002 MHz / 1352 MHz is the tested stable ceiling.** Higher CPU steps panicked under AnTuTu and higher GPU steps caused GPU resets. Provided **as-is / experimental** — the stock kernel is recommended for daily use.
+> ⚠️ **2002 MHz / 1352 MHz is the tested stable ceiling.** Higher CPU steps panicked under AnTuTu and higher GPU steps caused GPU resets. The overclock kernel is provided **as-is / experimental** — the stock kernel is recommended for daily use.
 
 ---
 
@@ -82,9 +82,14 @@ The A5/A7 2017 has **no Knox Guard Trusted Execution trustlet** (the hardware pr
 
 | Package | Where |
 |---|---|
-| **One UI 7 ROM** (`system` image, flash via fastbootd) | **SourceForge** — _link added on release_ |
+| **One UI 7 ROM** (`system` image, flash via fastbootd) | **[SourceForge](https://sourceforge.net/projects/oneui7-a5-2017/files/)** |
 | **Overclock Kernel** (AnyKernel3 `.zip`) | **[GitHub Releases](https://github.com/johannaschmelf-source/android_kernel_samsung_universal7880/releases)** |
 | **Kernel source** | **[This repository](https://github.com/johannaschmelf-source/android_kernel_samsung_universal7880)** |
+
+> **The ROM is split into 8 parts** (`system_oneui7_a5.img.001` … `.008`) to fit the host's file-size limit. Download **all 8** into one folder and rejoin them into a single image before flashing:
+>
+> - **Windows:** `copy /b system_oneui7_a5.img.* system_oneui7_a5.img`
+> - **Linux / macOS:** `cat system_oneui7_a5.img.* > system_oneui7_a5.img`
 
 ---
 
@@ -92,15 +97,16 @@ The A5/A7 2017 has **no Knox Guard Trusted Execution trustlet** (the hardware pr
 
 > **Important:** this ROM uses retrofitted **dynamic partitions**, so you must use the **LineageOS 22.2 recovery** — classic TWRP / OrangeFox builds for this device do **not** support them.
 
-1. **Prerequisites** — Samsung **Oreo** bootloader + modem, OEM-unlocked bootloader, platform-tools (`adb` / `fastboot`) + Samsung USB driver.
+1. **Prerequisites** — Samsung **Oreo** bootloader + modem, OEM-unlocked bootloader, platform-tools (`adb` / `fastboot`) + Samsung USB driver on your PC.
 2. **Install LineageOS 22.2 recovery** for `universal7880` (Odin/Heimdall).
 3. **Reboot to recovery → Advanced → Enter fastboot** (userspace `fastbootd`).
 4. **Flash the system image:**
    ```
    fastboot flash system system_oneui7_a5.img
    ```
-5. **Reboot to recovery → Factory reset → Format data / factory reset.** *(Required — format `/data` from recovery, not `fastboot -w`.)*
-6. **Reboot system.** First boot takes a few minutes.
+5. **Reboot to recovery → Factory reset → Format data / factory reset.**
+   *(Required — format `/data` from recovery, not `fastboot -w`.)*
+6. **Reboot system.** First boot takes a few minutes (app optimisation).
 7. *(Optional)* flash the **Overclock Kernel** AnyKernel3 zip from recovery.
 
 ---
@@ -116,7 +122,7 @@ The A5/A7 2017 has **no Knox Guard Trusted Execution trustlet** (the hardware pr
 
 ## ⚖️ Legal
 
-This project is for **personal use on devices you own**. It uses **no Samsung private signing keys**. Samsung, Galaxy, One UI, Knox and Exynos are trademarks of Samsung Electronics; this is an unofficial, non-commercial community project and is **not affiliated with or endorsed by Samsung**. Proprietary Samsung binaries are **not** redistributed here (see `.gitignore`).
+This project is for **personal use on devices you own**. It uses **no Samsung private signing keys**. Samsung, Galaxy, One UI, Knox and Exynos are trademarks of Samsung Electronics; this is an unofficial, non-commercial community project and is **not affiliated with or endorsed by Samsung**. Proprietary Samsung binaries are **not** redistributed in this repository (see `.gitignore`).
 
 ## License
 
