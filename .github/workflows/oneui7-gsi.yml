@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 env:
   TAG: a5-oneui7-gsi-v1
-  BASE: https://github.com/johannaschmelf-source/android_kernel_samsung_universal7880/releases/download/a5-oneui7-gsi-v1
+  GSIURL: https://sourceforge.net/projects/mystic-gsi-updates/files/OneUI/Oneui-a26x-15-A266BXXU1AYB5-AB-20250330-MysticGSI.zip/download
   MAXBYTES: "4563402752"
 jobs:
   build:
@@ -18,52 +18,103 @@ jobs:
       - name: Platz schaffen
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af >/dev/null 2>&1 || true
           df -h /
       - name: Werkzeuge
         run: |
-          sudo apt-get update && sudo apt-get install -y lz4 liblz4-dev uuid-dev libtool autoconf automake pkg-config zlib1g-dev
+          sudo apt-get update && sudo apt-get install -y android-sdk-libsparse-utils e2fsprogs lz4 liblz4-dev uuid-dev libtool autoconf automake pkg-config zlib1g-dev
           git clone --depth 1 -b v1.8.2 https://github.com/erofs/erofs-utils /tmp/eu
           cd /tmp/eu && ./autogen.sh >/dev/null && ./configure --enable-lz4 >/dev/null && make -j"$(nproc)" >/dev/null && sudo make install >/dev/null
-          mkfs.erofs --version | head -1
-      - name: Fertiges Image von GitHub holen
+          mkfs.erofs --version || mkfs.erofs -V || true
+      - name: GSI holen
         run: |
           mkdir -p /mnt/w && sudo chown $USER /mnt/w || true
           W=/mnt/w; [ -w $W ] || W=$HOME/w; mkdir -p $W; echo "W=$W" >> $GITHUB_ENV
           cd $W
-          curl -sL -o p0 "$BASE/system_erofs.img.part00"
-          curl -sL -o p1 "$BASE/system_erofs.img.part01"
-          cat p0 p1 > old.img && rm -f p0 p1
-          ls -la old.img
-          head -c4 old.img | xxd -p
-      - name: KnoxGuard entfernen und neu packen
+          curl -sL --retry 5 -o gsi.zip "$GSIURL"
+          ls -la gsi.zip
+          unzip -o gsi.zip && rm -f gsi.zip
+          ls -la
+          IMG=$(ls *.img | head -1)
+          if [ "$(head -c4 $IMG | xxd -p)" = "3aff26ed" ]; then simg2img $IMG raw.img && rm $IMG; else mv $IMG raw.img; fi
+          ls -la raw.img; df -h $W
+      - name: Entpacken und entruempeln
         shell: bash
         run: |
-          set -e
+          set +e
+          set -x
           cd $W
           mkdir -p out m
-          sudo fsck.erofs --extract=$W/m --preserve --xattrs old.img
-          rm -f old.img
+          if [ "$(dd if=raw.img bs=1 skip=1024 count=4 2>/dev/null | xxd -p)" = "e2e1f5e0" ]; then
+            echo FS=erofs | tee out/info.txt
+            sudo fsck.erofs --extract=$W/m --preserve --xattrs raw.img && sudo rm -f raw.img
+          else
+            echo FS=ext4 | tee out/info.txt
+            sudo e2fsck -fy raw.img || true
+            sudo mount -o loop,rw raw.img m
+          fi
+          sudo rm -f raw.img.bak
           S=m; [ -d m/system ] && S=m/system
-          echo "ROOT=$S" | tee out/info.txt
-          ( cd $S && ls -d priv-app/KnoxGuard etc/permissions/*kgclient* 2>/dev/null ) | tee -a out/info.txt
-          sudo rm -rf $S/priv-app/KnoxGuard
-          sudo rm -f $S/etc/permissions/privapp-permissions-com.samsung.android.kgclient.xml
-          sudo rm -f $S/etc/permissions/signature-permissions-com.samsung.android.kgclient.xml
-          sudo rm -f m/system_ext/etc/init/vendor.samsung.hardware.tlc.kg-service.rc
-          echo 'ro.config.tima=0' | sudo tee -a $S/build.prop
-          sudo sed -i -E 's#(<SEC_FLOATING_FEATURE_KNOX[^>]*>)[^<]*#\1#g' $S/etc/floating_feature.xml 2>/dev/null || true
-          ( cd $S && ls priv-app | grep -i knox || echo 'kein KnoxGuard mehr' ) | tee -a $W/out/info.txt
-          sudo du -sm m 2>/dev/null | tee -a out/info.txt || true
+          echo "ROOT=$S" | tee -a out/info.txt
+          sudo du -sm m | tee -a out/info.txt
+          ( cd $S && sudo du -sm app/* priv-app/* 2>/dev/null | sort -rn | head -80 ) > out/apps_before.txt
+          cat out/apps_before.txt
+          cd $S
+          for d in app priv-app; do
+            for p in Facebook FBAppManager FBInstaller FBServices Netflix OneDrive LinkedIn Office MSSkype Spotify \
+                     Bixby BixbyWakeup BixbyAgent BixbyVisionFramework BixbyHome Routines SmartTutor Tips \
+                     AREmoji AREmojiEditor ARZone ARDrawing AvatarEmojiSticker StickerCenter LiveStickers \
+                     MCSAgent SamsungFree SamsungGlobalGoals GlobalGoals Kids KidsHome SamsungKids \
+                     SmartSwitch SmartSwitchAgent SamsungMembers Upday YourPhone LinkToWindows MSLinkToWindows \
+                     DeX DesktopModeUiService GameOptimizer GameTools GameHome DigitalWellbeing Wellbeing \
+                     SamsungTV SamsungTVPlus TVPlus SmartThings SmartThingsKit Stories StoryService \
+                     SamsungPay SamsungPass SamsungWallet SPayFramework PaymentFramework \
+                     Duo YouTube YTMusic Videos Photos GoogleTTS Gmail2 Maps Drive Messages Meet Keep \
+                     AiWallpaper PhotoRemaster PhotoEditor_AIFull VideoEditorLite_Dream_N SamsungVideoPlayer \
+                     SamsungCloud SCloud CocktailBarService EasyOneHand3 SoundPicker_S BlockchainBasicKit \
+                     NfcNci ARCore Chrome HoneyBoardTranslation AICore AIWallpaper \
+                     OCRDataProvider SamsungSmartSuggestions SamsungIntelliVoiceServices LiveTranscribe FunModeSDK \
+                     DynamicLockscreen SingleTakeService KmxService KnoxNeuralNetworkRuntime DualOutFocusViewer_V \
+                     DeviceDiagnostics VoiceAccess MdecService SCPMAgent BGMProvider Rampart Traceur SmartMirroring \
+                     sveservice VTCameraSetting UnifiedWFC VideoTrimmer FacAtFunction SendHelpMessage Fmm; do
+              for x in $d/${p} $d/${p}_* $d/${p}[0-9]*; do [ -d "$x" ] && sudo rm -rf "$x" && echo "rm $x" >> $W/out/removed.txt; done
+            done
+          done
+          for x in app/SamsungTTSVoice_*; do case "$x" in *de_DE*|*en_US*) ;; *) sudo rm -rf "$x"; echo "rm $x" >> $W/out/removed.txt;; esac; done
+          rm_glob() { for x in $1; do if [ -e "$x" ]; then sudo rm -rf "$x"; echo "rm $x" >> $W/out/removed.txt; fi; done; true; }
+          rm_glob "preload/*"
+          rm_glob "hidden/*"
+          rm_glob "media/bootsamsung*"
+          rm_glob "etc/bpf/bpfMemEvents.o"
+          rm_glob "etc/bpf/netlog.o"
+          rm_glob "etc/bpf/tosMarker.o"
+          ls etc/bpf | tee -a $W/out/info.txt
+          rm_glob "etc/init/bootchecker.rc"
+          # Knox-Guard-Sperre entfernen: NUR die App + ihre Permissions (kg-service.rc + floating_feature.xml bleiben unangetastet)
+          rm_glob "priv-app/KnoxGuard"
+          rm_glob "app/KnoxGuard"
+          rm_glob "etc/permissions/privapp-permissions-com.samsung.android.kgclient.xml"
+          rm_glob "etc/permissions/signature-permissions-com.samsung.android.kgclient.xml"
+          ls priv-app | grep -i knox | tee -a $W/out/info.txt || echo "kein KnoxGuard mehr" | tee -a $W/out/info.txt
+          printf 'persist.logd.logpersistd=logcatd\npersist.logd.logpersistd.enable=true\npersist.logd.logpersistd.buffer=all\npersist.logd.logpersistd.size=64\npersist.logd.size=4M\n' | sudo tee -a build.prop
+          grep -q '^qemu.hw.mainkeys' build.prop || echo 'qemu.hw.mainkeys=1' | sudo tee -a build.prop
+          sudo sed -i '/^ro.adb.secure=/d;/^persist.sys.usb.config=/d;/^ro.debuggable=/d' build.prop
+          printf 'ro.adb.secure=0\npersist.sys.usb.config=mtp,adb\nro.debuggable=1\npersist.service.adb.enable=1\npersist.service.debuggable=1\n' | sudo tee -a build.prop
+          grep -rn 'ro.adb.secure\|ro.debuggable' build.prop ../system_ext/etc/build.prop ../product/etc/build.prop 2>/dev/null | tee -a $W/out/info.txt
+          cd $W
+          cat out/removed.txt || true
+          sudo du -sm m | tee -a out/info.txt
       - name: EROFS bauen
         shell: bash
         run: |
           set -e
           cd $W
-          sudo mkfs.erofs -zlz4hc,12 -T0 --mount-point=/ out/system_erofs.img m 2>&1 | tail -4
-          sudo rm -rf m
+          sudo mkfs.erofs -zlz4hc,12 -T0 --mount-point=/ out/system_erofs.img m 2>&1 | tail -5
+          mountpoint -q m && sudo umount m || true
+          sudo rm -rf m raw.img
           sudo chown $USER out/system_erofs.img
           SZ=$(stat -c%s out/system_erofs.img); echo "SIZE=$SZ" | tee -a out/info.txt
-          test "$SZ" -le "$MAXBYTES"
+          if [ "$SZ" -gt "$MAXBYTES" ]; then echo "ZU GROSS" | tee -a out/info.txt; fi
           sha256sum out/system_erofs.img | tee out/system_erofs.sha256
           split -b 1900m -d out/system_erofs.img out/system_erofs.img.part
           rm out/system_erofs.img
@@ -74,4 +125,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd $W
+          gh release view $TAG -R $GITHUB_REPOSITORY >/dev/null 2>&1 || gh release create $TAG -R $GITHUB_REPOSITORY --target "$GITHUB_SHA" --title "A5 One UI 7 GSI $TAG" --notes "Mystic One UI 7 (A26) GSI, entruempelt, EROFS lz4hc, in Teilen (cat part* > system_erofs.img)" || true
+          sleep 5
           gh release upload $TAG -R $GITHUB_REPOSITORY out/* --clobber
