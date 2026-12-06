@@ -95,19 +95,20 @@ The A5/A7 2017 has **no Knox Guard Trusted Execution trustlet** (the hardware pr
 
 ## 🔧 Installation
 
-> **Important:** this ROM uses retrofitted **dynamic partitions**, so you must use the **LineageOS 22.2 recovery** — classic TWRP / OrangeFox builds for this device do **not** support them.
+> **Important:** this ROM is flashed **over a full LineageOS 22.2 install** (it reuses LineageOS's retrofitted **dynamic partitions**). You must install LineageOS 22.2 **completely first** — not just its recovery — otherwise `fastboot flash system` fails with *"system partition size: 0 / No such file or directory"* (there is no dynamic `system` partition yet). Classic TWRP / OrangeFox do **not** support these partitions.
 
 1. **Prerequisites** — Samsung **Oreo** bootloader + modem, OEM-unlocked bootloader, platform-tools (`adb` / `fastboot`) + Samsung USB driver on your PC.
-2. **Install LineageOS 22.2 recovery** for `universal7880` (Odin/Heimdall).
-3. **Reboot to recovery → Advanced → Enter fastboot** (userspace `fastbootd`).
-4. **Flash the system image:**
+2. **Flash the LineageOS 22.2 recovery** for `universal7880` (Odin/Heimdall), then boot straight into it.
+3. **Install LineageOS 22.2 fully first:** in recovery → **Factory reset → Format data**, then **`adb sideload` the LineageOS 22.2 ZIP** and let it finish. *(This creates the dynamic `super`/`system` partitions this ROM flashes over — do not skip it.)*
+4. **Reboot to recovery → Advanced → Enter fastboot** (userspace `fastbootd`; `fastboot devices` must list the phone).
+5. **Flash the system image:**
    ```
    fastboot flash system system_oneui7_a5.img
    ```
-5. **Reboot to recovery → Factory reset → Format data / factory reset.**
+6. **Reboot to recovery → Factory reset → Format data / factory reset.**
    *(Required — format `/data` from recovery, not `fastboot -w`.)*
-6. **Reboot system.** First boot takes a few minutes (app optimisation).
-7. *(Optional)* flash the **Overclock Kernel** AnyKernel3 zip from recovery.
+7. **Reboot system.** First boot takes a few minutes (app optimisation).
+8. *(Optional)* flash the **Overclock Kernel** AnyKernel3 zip from recovery.
 
 ---
 
